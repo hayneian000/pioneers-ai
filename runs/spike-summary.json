@@ -1,0 +1,72 @@
+{
+  "mode": "spike",
+  "passed": true,
+  "model": "deepseek/deepseek-v4.1-flash",
+  "calls": 2,
+  "inputTokens": 9983,
+  "outputTokens": 1321,
+  "costUsd": 0.0013944404,
+  "isolationChecksPassed": true,
+  "durationMs": 6904,
+  "fuseLimitUsd": 0.5,
+  "spentUsd": 0.0013944404,
+  "setupDiagnostic": {
+    "step": "place_settlement",
+    "turn": 0,
+    "seatId": 0,
+    "attempt": 0,
+    "model": "DeepSeek V4.1 Flash",
+    "outcome": "success",
+    "textPreview": "",
+    "toolCalls": [
+      {
+        "name": "place_settlement",
+        "arguments": {
+          "vertex_id": 15,
+          "road_edge_id": 17
+        }
+      }
+    ],
+    "finishReason": "tool_calls",
+    "inputTokens": 3365,
+    "outputTokens": 674,
+    "maxTokens": 1024,
+    "costUsd": 0.000750995
+  },
+  "tradeDiagnostic": {
+    "step": "trade",
+    "turn": 0,
+    "seatId": 0,
+    "attempt": 0,
+    "model": "DeepSeek V4.1 Flash",
+    "outcome": "success",
+    "textPreview": "I'll work on completing a settlement. I have brick, sheep, wheat, ore — I just need wood.\n\n",
+    "toolCalls": [
+      {
+        "name": "send_message",
+        "arguments": {
+          "recipients": "all",
+          "text": "Hi all! I need 1 wood to complete a settlement. Offering 1 ore in exchange. Anyone want to swap?"
+        }
+      },
+      {
+        "name": "propose_trade",
+        "arguments": {
+          "to_seat": null,
+          "give": {
+            "ore": 1
+          },
+          "receive": {
+            "wood": 1
+          }
+        }
+      }
+    ],
+    "finishReason": "tool_calls",
+    "inputTokens": 6618,
+    "outputTokens": 647,
+    "maxTokens": 2048,
+    "costUsd": 0.0006434454
+  },
+  "at": "2026-12-07T05:59:26.899Z"
+}

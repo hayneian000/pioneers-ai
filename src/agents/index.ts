@@ -1,7 +1,11 @@
 // Public exports for the Phase 2 agent package.
-// Mock provider only: no live provider, no network, no spend.
+// Mock provider plus the live OpenRouter provider (Phase 3). The live
+// provider touches the network and spends real money; it only runs
+// through scripts/run-live.py, never in tests.
 
 export { PioneersAgent, DECISION_MAX_TOKENS, NEGOTIATION_MAX_TOKENS, DEFAULT_HISTORY_WINDOW_TURNS, MissingApiKeyError } from './agent.js';
+export { OpenRouterProvider, FuseProvider, CostFuseError, OPENROUTER_MODELS, OPENROUTER_BASE_URL, DEFAULT_MAX_TOKENS } from './openrouter.js';
+export type { OpenRouterModelId } from './openrouter.js';
 export type { AgentOptions, ActResult } from './agent.js';
 export { MockProvider, MockHandler, MOCK_USAGE, defaultMockHandler, scriptedHandler, silentThenDefaultHandler, parseStateLine, parseSection, parsePendingOffer } from './mock.js';
 export { TradeLedger, runTradingWindow, MAX_TRADE_ROUNDS, MAX_MESSAGES_PER_SEAT_PER_ROUND, TRADE_BUDGET_PER_WINDOW, TRADE_MAX_STRIKES } from './trading.js';

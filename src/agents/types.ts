@@ -1,16 +1,18 @@
-// Shared types for the Phase 2 agent package.
+// Shared types for the Phase 2 agent package (live OpenRouter provider
+// added in Phase 3, src/agents/openrouter.ts).
 // Shape follows the Werewolf agent package (agents/types.ts) where it
 // fits: provider interface, transcript, tool definitions, usage,
 // attempt diagnostics. Pioneers-specific: 3 seats, token budgets split
 // into routine (1024) and negotiation (2048) caps, trade ledger types.
 //
-// No live provider exists in Phase 2. Only 'mock' is implemented, and
-// no code in this package touches the network or an API key.
+// The mock provider is free and touches no network. The OpenRouter
+// provider is live: it only runs through scripts/run-live.py, which
+// passes the key as a transient environment variable.
 
 import type { Hand } from '../engine/types.js';
 
-/** LLM providers. Only 'mock' is implemented in Phase 2. Real adapters
- *  (OpenRouter and the rest) are a later phase; the interface is kept
+/** LLM providers. 'mock' is the deterministic offline provider;
+ *  'openrouter' is the live adapter (Phase 3). The interface is kept
  *  compatible with the Werewolf ProviderAdapter shape. */
 export type ProviderId = 'mock' | 'openrouter' | 'anthropic' | 'openai' | 'meta';
 
@@ -69,8 +71,10 @@ export interface SeatUsage extends TokenUsage {
    *  or an end_trading signal. Fully-rejected round-trips cost no
    *  budget, but still count in the totals above. */
   trade: ChatUsage;
-  /** Cost in USD. Always 0 in Phase 2: the mock provider is free, and
-   *  no live provider exists yet. Labelled mock in the record. */
+  /** Cost in USD. Always 0 for the mock provider. Live providers
+   *  report costUsd per round-trip (usage.cost when reported,
+   *  otherwise priced from the catalog in openrouter.ts); the record
+   *  says which in its cost note. */
   costUsd: number;
   /** True when every call in this usage came from the mock provider. */
   mock: boolean;

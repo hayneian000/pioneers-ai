@@ -30,6 +30,30 @@ LLM calls, no network, no spend.
 - Public-repo hygiene: provider-facing text is scrubbed at the source
   (no keys, key IDs, tokens, or emails in records or diagnostics).
 
+Phase 3: live OpenRouter provider, spike, then one live game (partial).
+See docs/phase3-spike-notes.md.
+
+- OpenRouterProvider behind the ProviderAdapter interface, same
+  five-model lineup and catalog prices as Werewolf, cost from
+  usage.cost with a catalog fallback, provider errors scrubbed at the
+  source. Cost-fuse wrapper trips before or after a call that would
+  pass the $2 total fuse for spike + game. scripts/live-run.ts and
+  scripts/run-live.py follow the Werewolf pattern (key via authd
+  surrogate, transient env var only, key-info headroom check first).
+- Spike passed: DeepSeek, 2 calls, $0.00139, isolation checks clean.
+- One live game p-20261206-001 (DeepSeek, Spark, Haiku; Gemini and
+  Luna sat out): ABORTED at turn 40 on a network error (`fetch
+  failed`), partial record saved, no winner. 320 calls, $0.18039,
+  VP [2, 2, 5]. Combined spike + game $0.18179, under the $2 fuse.
+- Main finding: the 1024 routine cap did not hold, 52 length
+  failures at 1024 (Spark worst, 46 total), so the Phase 2 raise-to-
+  2048 trigger is met; the change needs approval before the next
+  batch. Trading worked (11 accepted trades, 110 messages). Cost
+  projects to about $0.45 for a 100-turn game, inside the spec's
+  $0.25 to $0.80 range, but at 8 calls per turn, 3 to 4 times the
+  spec's call-count projection.
+- No GitHub push yet; local only until reviewed.
+
 ## Run it
 
 Requires Node 18 or later.
