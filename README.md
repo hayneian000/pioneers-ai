@@ -15,6 +15,21 @@ provider code, no network, no site, no demo, no spend.
   Longest Road and Largest Army, win at 10 VP, turn fuse at 150.
 - Same seed plus the same action sequence reproduces the same game.
 
+Phase 2: agent driver and trading window, mock provider only. No live
+LLM calls, no network, no spend.
+
+- Provider interface, mock provider, prompts, tools, trading window
+  (max 3 rounds, max 2 messages per seat per round), full-game driver,
+  end-of-game record, per-attempt diagnostics, token budgets (1024
+  routine, 2048 negotiation).
+- Structured offers only are binding; chat is non-binding talk.
+  Dev-card and robber targets are validated before playDevCard, so a
+  bad target never consumes the card.
+- Mock games win clean at 10 VP (70 to 129 turns in probes); same seed
+  plus same mock script reproduces the same game exactly.
+- Public-repo hygiene: provider-facing text is scrubbed at the source
+  (no keys, key IDs, tokens, or emails in records or diagnostics).
+
 ## Run it
 
 Requires Node 18 or later.
@@ -33,11 +48,17 @@ npm run build
 - `src/engine/` - the rules engine: seeded RNG, board generation and
   geometry, game state, trades, dev cards, titles, win checks,
   per-seat views, and the full game record.
-- `tests/` - board tests, engine tests, and a full scripted game test,
-  all deterministic, no network, no LLM calls.
+- `src/agents/` - the agent package: provider interface and mock
+  provider, prompts, tools and dispatch, legal-action helpers, trading
+  window, full-game driver, end-of-game record, secret scrubbing.
+- `tests/` - board tests, engine tests, a full scripted game test, and
+  the Phase 2 agent, trading, validation, and driver tests, all
+  deterministic, no network, no LLM calls.
 - `docs/00-spec.md` - the Experiment 003 spec, copied from the goal files.
 - `docs/phase1-notes.md` - decisions and ambiguities found while building
   Phase 1.
+- `docs/phase2-notes.md` - decisions and ambiguities found while building
+  Phase 2.
 
 ## Docs as system of record
 

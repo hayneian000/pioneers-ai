@@ -34,3 +34,23 @@ phases, LLM-agent players).
 
 Start in `docs/`: the spec is `docs/00-spec.md`, Phase 1 decisions are
 in `docs/phase1-notes.md`. The README is the index.
+
+## Public repo
+
+This repo is PUBLIC. Follow the same standards as axis-allies-ai.
+
+- No secrets or personal details anywhere pushed: no API keys, key
+  IDs, tokens, credentials, emails, or personal info, in code, docs,
+  tests, game records, logs, or diagnostics. Check every file before
+  each push.
+- Scrub provider errors at the source: an OpenRouter 402 error URL
+  once embedded an API key ID in an Axis and Allies game record.
+  Redact any key ID, token, URL query, or raw provider error text
+  from records and aggregator output before it is saved or pushed.
+  Never push a record containing one, even in a test fixture.
+- No invented moments: moments, leaderboard stats, and claims come
+  only from the actual game record.
+- Trademark: Pioneers is the name. No Catan art, logo, or branding
+  in the repo, except descriptive "Catan-compatible" wording in the
+  README.
+- No em dashes anywhere, plain hyphens only.

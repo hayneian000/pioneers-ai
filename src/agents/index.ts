@@ -1,0 +1,22 @@
+// Public exports for the Phase 2 agent package.
+// Mock provider only: no live provider, no network, no spend.
+
+export { PioneersAgent, DECISION_MAX_TOKENS, NEGOTIATION_MAX_TOKENS, DEFAULT_HISTORY_WINDOW_TURNS, MissingApiKeyError } from './agent.js';
+export type { AgentOptions, ActResult } from './agent.js';
+export { MockProvider, MockHandler, MOCK_USAGE, defaultMockHandler, scriptedHandler, silentThenDefaultHandler, parseStateLine, parseSection, parsePendingOffer } from './mock.js';
+export { TradeLedger, runTradingWindow, MAX_TRADE_ROUNDS, MAX_MESSAGES_PER_SEAT_PER_ROUND, TRADE_BUDGET_PER_WINDOW, TRADE_MAX_STRIKES } from './trading.js';
+export type { TradeSeat, TradeEvents, TradeLogEntry, TradeLogKind, RunTradeWindowOpts } from './trading.js';
+export { runGame } from './driver.js';
+export type { DriverSeat, DriverEvents, DriverOptions, GameResult } from './driver.js';
+export { buildGameRecord, MOCK_COST_NOTE, LIVE_COST_NOTE } from './record.js';
+export type { FallbackRecord, FullGameRecord } from './record.js';
+export { TOOLS, TOOL_NAMES, toolsForWindow, validateMessageText, validateRecipients, validateOfferShape } from './tools.js';
+export type { DispatchResult } from './tools.js';
+export { dispatchPlaceSettlement, dispatchDiscard, dispatchMoveRobber, dispatchTradeWithBank, dispatchBuildRoad, dispatchBuildSettlement, dispatchBuildCity, dispatchBuyDevCard, dispatchPlayDevCard } from './tools.js';
+export { legalSetupPlacements, legalBuilds, legalBankTrades, legalRobberTargets, stealableVictims, validateRobberTarget, validateRoadBuilding, validateYearOfPlenty, validateMonopoly, validateDevPlay, playableDevCards, tradeIdeas, handWith, isValidHandShape, handTotalOf } from './legal.js';
+export type { SetupPlacement, BuildOption, BankTradeOption, RobberTarget, PlayableDevCard, ValidationResult, DevPlayValidation } from './legal.js';
+export { buildStateBlock, buildSystemPrompt, buildSetupPrompt, buildDiscardPrompt, buildRobberPrompt, buildTradePrompt, buildBuildPrompt, formatHand } from './prompts.js';
+export type { TradePromptContext, BuildPromptContext } from './prompts.js';
+export { buildAttemptDiagnostic, truncateDiagnosticText, MAX_DIAGNOSTIC_TEXT_CHARS, emptySeatUsage, emptyChatUsage } from './types.js';
+export type { ProviderId, SeatConfig, TranscriptMessage, ToolDefinition, ToolCall, TokenUsage, ChatUsage, SeatUsage, CompleteRequest, CompleteResponse, ProviderAdapter, ChatMessage, PendingOffer, ToolResultRecord, AttemptOutcome, AttemptDiagnostic } from './types.js';
+export { scrubText, scrubValue } from './scrub.js';
