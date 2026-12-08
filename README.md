@@ -59,7 +59,30 @@ Retry game p-20261207-001, Dec 7, 2026 (Ian approved): routine cap
 raised to 2048, one transport retry added to the OpenRouter
 provider, seats rotate to Gemini, Luna, DeepSeek (Spark and Haiku
 sit out). Hard fuse $2 for the retry game alone. See
-docs/cap-raise-notes.md. Result to be recorded here after the run.
+docs/cap-raise-notes.md. Result: KILLED by SIGTERM after 57m 33s
+with no record saved, because the runner only wrote the record at
+game end or on a caught abort. That attempt consumed its
+authorization and stands as no record.
+
+Checkpointing and resume, Dec 7, 2026. See docs/checkpoint-notes.md.
+
+- The driver checkpoints every 10 player-turns (turn boundaries
+  only) and keeps the latest checkpoint for a SIGTERM/SIGINT handler
+  that saves it synchronously and exits cleanly. A checkpoint holds
+  the full engine snapshot (including RNG state), trade ledger,
+  agent histories and usage, fallbacks, diagnostics, and fuse state.
+- `runGameFrom` continues a checkpointed game without replaying the
+  setup draft. Resume is manual only:
+  `python3 scripts/run-live.py resume --checkpoint=runs/<id>.checkpoint.json`.
+  No auto-resume.
+- Mock kill-and-resume test: a mock game killed at turn 10 resumes
+  to the identical record as an uninterrupted run (same winner, VP,
+  turns, events). No divergence found.
+
+Retry game p-20261207-002, Dec 7, 2026 (Ian approved): same lineup
+as the killed retry (Gemini, Luna, DeepSeek; Spark and Haiku sit
+out), new seed, hard fuse $2 for the retry game alone, with
+checkpointing on. Result to be recorded here after the run.
 
 ## Run it
 
@@ -81,10 +104,12 @@ npm run build
   per-seat views, and the full game record.
 - `src/agents/` - the agent package: provider interface and mock
   provider, prompts, tools and dispatch, legal-action helpers, trading
-  window, full-game driver, end-of-game record, secret scrubbing.
+  window, full-game driver, end-of-game record, secret scrubbing,
+  runner checkpointing and resume.
 - `tests/` - board tests, engine tests, a full scripted game test, and
-  the Phase 2 agent, trading, validation, and driver tests, all
-  deterministic, no network, no LLM calls.
+  the Phase 2 agent, trading, validation, and driver tests, plus
+  checkpointing and resume tests, all deterministic, no network, no
+  LLM calls.
 - `docs/00-spec.md` - the Experiment 003 spec, copied from the goal files.
 - `docs/phase1-notes.md` - decisions and ambiguities found while building
   Phase 1.

@@ -4,13 +4,16 @@
 // through scripts/run-live.py, never in tests.
 
 export { PioneersAgent, DECISION_MAX_TOKENS, NEGOTIATION_MAX_TOKENS, DEFAULT_HISTORY_WINDOW_TURNS, MissingApiKeyError } from './agent.js';
+export type { AgentState } from './agent.js';
 export { OpenRouterProvider, FuseProvider, CostFuseError, OPENROUTER_MODELS, OPENROUTER_BASE_URL, DEFAULT_MAX_TOKENS } from './openrouter.js';
 export type { OpenRouterModelId } from './openrouter.js';
 export type { AgentOptions, ActResult } from './agent.js';
 export { MockProvider, MockHandler, MOCK_USAGE, defaultMockHandler, scriptedHandler, silentThenDefaultHandler, parseStateLine, parseSection, parsePendingOffer } from './mock.js';
 export { TradeLedger, runTradingWindow, MAX_TRADE_ROUNDS, MAX_MESSAGES_PER_SEAT_PER_ROUND, TRADE_BUDGET_PER_WINDOW, TRADE_MAX_STRIKES } from './trading.js';
-export type { TradeSeat, TradeEvents, TradeLogEntry, TradeLogKind, RunTradeWindowOpts } from './trading.js';
-export { runGame } from './driver.js';
+export type { TradeSeat, TradeEvents, TradeLogEntry, TradeLogKind, RunTradeWindowOpts, TradeLedgerState } from './trading.js';
+export { runGame, runGameFrom } from './driver.js';
+export { buildCheckpoint, buildCheckpointSummary, restoreGame, restoreLedger, remainingFuseUsd, installCheckpointSignalHandlers } from './checkpoint.js';
+export type { GameCheckpoint, CheckpointSeat, CheckpointParts } from './checkpoint.js';
 export type { DriverSeat, DriverEvents, DriverOptions, GameResult } from './driver.js';
 export { buildGameRecord, MOCK_COST_NOTE, LIVE_COST_NOTE } from './record.js';
 export type { FallbackRecord, FullGameRecord } from './record.js';

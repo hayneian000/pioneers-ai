@@ -49,7 +49,8 @@ import {
   dispatchTradeWithBank,
 } from './tools.js';
 import { runTradingWindow, TradeLedger, type TradeEvents, type RunTradeWindowOpts } from './trading.js';
-import { buildGameRecord, type FallbackRecord, type FullGameRecord } from './record.js';
+import { buildGameRecord, MOCK_COST_NOTE, type FallbackRecord, type FullGameRecord } from './record.js';
+import { buildCheckpoint, type GameCheckpoint } from './checkpoint.js';
 
 export interface DriverSeat {
   seatId: number;
@@ -86,6 +87,27 @@ export interface DriverOptions {
   /** Cost note for the record. Defaults to the mock note; live runners
    *  pass LIVE_COST_NOTE from record.ts. */
   costNote?: string;
+  /** Checkpoint every N player-turns (at turn boundaries, after
+   *  endTurn). 0 or unset disables periodic checkpointing. The latest
+   *  checkpoint is also kept in checkpointHolder for a signal handler
+   *  to save synchronously on SIGTERM/SIGINT. */
+  checkpointEveryTurns?: number;
+  /** Called with each periodic checkpoint (synchronously, at the turn
+   *  boundary). The runner writes it to disk here. A throw aborts the
+   *  run after the checkpoint is already stored in checkpointHolder. */
+  onCheckpoint?: (cp: GameCheckpoint) => void;
+  /** Mutable holder for the latest checkpoint. The driver updates it
+   *  at every periodic checkpoint; a signal handler reads it. */
+  checkpointHolder?: { current: GameCheckpoint | null };
+  /** Total game fuse in USD, recorded in checkpoints so a resume can
+   *  rebuild a FuseProvider with the remaining headroom. Default 0
+   *  (no fuse recorded, e.g. mock runs). */
+  fuseLimitUsd?: number;
+  /** Fallbacks and diagnostics from before a resume, carried forward
+   *  so the resumed record keeps the full history. Only runGameFrom
+   *  uses these; runGame starts empty. */
+  initialFallbacks?: FallbackRecord[];
+  initialDiagnostics?: AttemptDiagnostic[];
 }
 
 export interface GameResult {
@@ -483,41 +505,53 @@ async function runBuildPhase(
   }
 }
 
-export async function runGame(
+/** Driver-level per-seat usage: each agent's accumulated usage plus
+ *  the driver-counted errors for that seat. Used for the final record
+ *  and for checkpoints; on a resume the agent usage already includes
+ *  the pre-checkpoint errors, and the error map restarts empty, so
+ *  nothing is counted twice. */
+function currentUsage(seats: DriverSeat[], errors: Map<number, number>): Record<number, SeatUsage> {
+  const usage: Record<number, SeatUsage> = {};
+  for (const s of seats) {
+    const u = s.agent.usage;
+    usage[s.seatId] = { ...u, errors: u.errors + (errors.get(s.seatId) ?? 0) };
+  }
+  return usage;
+}
+
+/** The main turn loop, shared by runGame (after the setup draft) and
+ *  runGameFrom (from a checkpoint at a turn boundary). One iteration
+ *  per player turn: dice, discards, robber, trading window, build
+ *  phase, end turn. Checkpoints fire after endTurn, only at turn
+ *  boundaries, never mid-turn. */
+async function runTurnLoop(
   game: PioneersGame,
   seats: DriverSeat[],
-  events: DriverEvents = {},
-  opts: DriverOptions = {},
-): Promise<GameResult> {
-  if (seats.length !== 3) {
-    throw new Error(`Driver needs 3 seats: got ${seats.length}.`);
-  }
-  for (const s of seats) {
-    if (!s.agent) throw new Error(`Seat ${s.seatId} has no agent.`);
-  }
-  const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
-  const maxBuildActs = opts.maxBuildActs ?? DEFAULT_MAX_BUILD_ACTS;
-  const ledger = opts.ledger ?? new TradeLedger(game.gameId);
-  const errors = new Map<number, number>();
-  const fallbacks: FallbackRecord[] = [];
-  const diagnostics: AttemptDiagnostic[] = [];
-  const models = new Map<number, string>(seats.map((s) => [s.seatId, s.model]));
-  const baseCtx: Omit<StepContext, 'seatId'> = {
-    game,
-    maxRetries,
-    events,
-    errors,
-    fallbacks,
-    diagnostics,
-    models,
+  events: DriverEvents,
+  opts: DriverOptions,
+  ledger: TradeLedger,
+  baseCtx: Omit<StepContext, 'seatId'>,
+  maxRetries: number,
+  maxBuildActs: number,
+): Promise<void> {
+  const maybeCheckpoint = (): void => {
+    const every = opts.checkpointEveryTurns ?? 0;
+    if (every <= 0) return;
+    if (game.getPhase() !== 'playing') return;
+    if (game.getTurnNumber() % every !== 0) return;
+    const cp = buildCheckpoint({
+      game,
+      ledger,
+      seats,
+      usage: currentUsage(seats, baseCtx.errors),
+      fallbacks: baseCtx.fallbacks,
+      attemptDiagnostics: baseCtx.diagnostics,
+      costNote: opts.costNote ?? MOCK_COST_NOTE,
+      fuseLimitUsd: opts.fuseLimitUsd ?? 0,
+    });
+    if (opts.checkpointHolder) opts.checkpointHolder.current = cp;
+    opts.onCheckpoint?.(cp);
   };
-
-  // Setup snake draft: 0, 1, 2, then 2, 1, 0.
-  for (const seatId of SETUP_ORDER) {
-    const seat = seats.find((s) => s.seatId === seatId);
-    if (!seat) throw new Error(`No agent configured for seat ${seatId}.`);
-    await runSetupPlacement(game, seat, baseCtx, events);
-  }
 
   while (game.getPhase() === 'playing') {
     const turn = game.getTurnNumber();
@@ -559,14 +593,90 @@ export async function runGame(
     if (game.getPhase() !== 'playing') break;
 
     game.endTurn();
+    maybeCheckpoint();
+  }
+}
+
+async function runFromPhase(
+  game: PioneersGame,
+  seats: DriverSeat[],
+  events: DriverEvents,
+  opts: DriverOptions,
+  doSetup: boolean,
+): Promise<GameResult> {
+  if (seats.length !== 3) {
+    throw new Error(`Driver needs 3 seats: got ${seats.length}.`);
+  }
+  for (const s of seats) {
+    if (!s.agent) throw new Error(`Seat ${s.seatId} has no agent.`);
+  }
+  if (!doSetup) {
+    // Resume only lands at a turn boundary in a mid-game checkpoint:
+    // phase 'playing', stage 'roll', at the start of a player turn.
+    if (game.getPhase() !== 'playing') {
+      throw new Error(`Cannot resume a game in phase ${game.getPhase()}: resume needs a mid-game checkpoint.`);
+    }
+    if (game.getTurnStage() !== 'roll') {
+      throw new Error(`Cannot resume mid-turn: turn stage is ${game.getTurnStage()}, expected roll.`);
+    }
+  }
+  const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
+  const maxBuildActs = opts.maxBuildActs ?? DEFAULT_MAX_BUILD_ACTS;
+  const ledger = opts.ledger ?? new TradeLedger(game.gameId);
+  const errors = new Map<number, number>();
+  const fallbacks: FallbackRecord[] = [...(opts.initialFallbacks ?? [])];
+  const diagnostics: AttemptDiagnostic[] = [...(opts.initialDiagnostics ?? [])];
+  const models = new Map<number, string>(seats.map((s) => [s.seatId, s.model]));
+  const baseCtx: Omit<StepContext, 'seatId'> = {
+    game,
+    maxRetries,
+    events,
+    errors,
+    fallbacks,
+    diagnostics,
+    models,
+  };
+
+  if (doSetup) {
+    // Setup snake draft: 0, 1, 2, then 2, 1, 0.
+    for (const seatId of SETUP_ORDER) {
+      const seat = seats.find((s) => s.seatId === seatId);
+      if (!seat) throw new Error(`No agent configured for seat ${seatId}.`);
+      await runSetupPlacement(game, seat, baseCtx, events);
+    }
   }
 
+  await runTurnLoop(game, seats, events, opts, ledger, baseCtx, maxRetries, maxBuildActs);
+
   events.onGameEnd?.(game.getWinner(), game.getWinReason());
-  const usage: Record<number, SeatUsage> = {};
-  for (const s of seats) {
-    const u = s.agent.usage;
-    usage[s.seatId] = { ...u, errors: u.errors + (errors.get(s.seatId) ?? 0) };
-  }
+  const usage = currentUsage(seats, errors);
   const record = buildGameRecord(game, ledger, seats, usage, fallbacks, opts.costNote, diagnostics);
   return { game, record, usage, turns: game.getTurnNumber(), ledger, fallbacks, attemptDiagnostics: record.attemptDiagnostics };
+}
+
+export async function runGame(
+  game: PioneersGame,
+  seats: DriverSeat[],
+  events: DriverEvents = {},
+  opts: DriverOptions = {},
+): Promise<GameResult> {
+  return runFromPhase(game, seats, events, opts, true);
+}
+
+/** Continue a mid-game PioneersGame from a checkpoint, instead of
+ *  replaying the setup draft. The game must be at a turn boundary
+ *  (phase 'playing', stage 'roll'), as a checkpoint written by the
+ *  driver always is. Callers rebuild the game with
+ *  PioneersGame.restore(checkpoint.game), the ledger with
+ *  restoreLedger, and each seat's agent with importState, and pass the
+ *  checkpoint's fallbacks, diagnostics, and ledger through opts, so
+ *  the resumed record keeps the full history. No auto-resume: the
+ *  caller decides to resume; this only continues the loop. */
+export async function runGameFrom(
+  game: PioneersGame,
+  seats: DriverSeat[],
+  events: DriverEvents = {},
+  opts: DriverOptions = {},
+): Promise<GameResult> {
+  return runFromPhase(game, seats, events, opts, false);
 }

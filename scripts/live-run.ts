@@ -11,6 +11,17 @@
 //                  driver (runGame). Requires the spike to have passed
 //                  first (reads runs/spike-summary.json for the spike
 //                  cost, so spike + game stay under $2).
+//   --mode resume --checkpoint=runs/<id>.checkpoint.json
+//                  Continue a checkpointed game through runGameFrom.
+//                  No auto-resume: a resume after a kill is a separate
+//                  decision, run by hand with this flag. See
+//                  docs/checkpoint-notes.md.
+//
+// Checkpointing: the driver writes a checkpoint every 10 player-turns
+// (runs/p-<id>.checkpoint.json plus a summary alongside it) and keeps
+// the latest one in memory, so a SIGTERM/SIGINT handler can save it
+// synchronously and exit cleanly. A checkpoint holds the full engine
+// state, ledger, agent histories, usage, fallbacks, and diagnostics.
 //
 // Cost fuse: spike + game together must stay under $2.00 total. If the
 // fuse trips mid-game, the run stops and a partial record is saved.
@@ -28,6 +39,12 @@ import {
   CostFuseError,
   LIVE_COST_NOTE,
   runGame,
+  runGameFrom,
+  restoreGame,
+  restoreLedger,
+  remainingFuseUsd,
+  installCheckpointSignalHandlers,
+  buildCheckpointSummary,
   buildAttemptDiagnostic,
   buildBuildPrompt,
   buildTradePrompt,
@@ -44,13 +61,14 @@ import {
   type FallbackRecord,
   type SeatUsage,
   type DriverSeat,
+  type GameCheckpoint,
 } from '../src/agents/index.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RUNS_DIR = join(ROOT, 'runs');
 const SPIKE_FILE = join(RUNS_DIR, 'spike-summary.json');
-const GAME_ID = 'p-20261207-001';
-const GAME_SEED = '20261207-001';
+const GAME_ID = 'p-20261207-002';
+const GAME_SEED = 'p-20261207-002';
 const TOTAL_FUSE_USD = 2.0;
 const SPIKE_FUSE_USD = 0.5;
 
@@ -60,13 +78,17 @@ const HAIKU = 'anthropic/claude-haiku-5.5';
 const GEMINI = 'google/gemini-3.8-flash';
 const LUNA = 'openai/gpt-5.6-luna';
 
-/** Seat-to-model assignment for the retry game p-20261207-001, Dec 7,
- *  2026. Game 001 played the three cheapest models (DeepSeek, Spark,
- *  Haiku). This game rotates in Gemini and Luna, who sat out game
- *  001, with DeepSeek as the third seat; Spark and Haiku sit out.
- *  Cost risk is real: Gemini is the most expensive model in the
- *  lineup ($0.83 in / $4.12 out per 1M tokens), so the $2 fuse may
- *  trip before a winner. That is the fuse doing its job: the game
+/** Seat-to-model assignment for the retry game p-20261207-002, Dec 7,
+ *  2026. Game p-20261206-001 played the three cheapest models
+ *  (DeepSeek, Spark, Haiku). The retry p-20261207-001 rotated in
+ *  Gemini and Luna with DeepSeek as the third seat, but was killed by
+ *  SIGTERM after 57m 33s with no record saved, because the runner
+ *  only wrote the record at game end. This game keeps the same
+ *  lineup and adds checkpointing (see docs/checkpoint-notes.md), so
+ *  a kill now leaves a resumable checkpoint on disk. Spark and Haiku
+ *  sit out. Cost risk is real: Gemini is the most expensive model in
+ *  the lineup ($0.83 in / $4.12 out per 1M tokens), so the $2 fuse
+ *  may trip before a winner. That is the fuse doing its job: the game
  *  saves a partial record and stops. */
 const GAME_MODELS = [GEMINI, LUNA, DEEPSEEK];
 const GAME_MODEL_LABELS = ['Gemini 3.8 Flash', 'GPT-5.6 Luna', 'DeepSeek V4.1 Flash'];
@@ -320,44 +342,65 @@ async function runSpike(): Promise<void> {
   log({ step: 'spike-summary', ...summary, file: SPIKE_FILE });
 }
 
-async function runLiveGame(): Promise<void> {
-  const started = Date.now();
-  let spikeCost = 0;
-  if (existsSync(SPIKE_FILE)) {
-    spikeCost = (JSON.parse(readFileSync(SPIKE_FILE, 'utf-8')) as { costUsd: number }).costUsd ?? 0;
-  } else {
+function readSpikeCost(): number {
+  if (!existsSync(SPIKE_FILE)) {
     throw new Error('No spike summary found: run --mode=spike first.');
   }
-  const gameFuse = TOTAL_FUSE_USD - spikeCost;
+  return (JSON.parse(readFileSync(SPIKE_FILE, 'utf-8')) as { costUsd: number }).costUsd ?? 0;
+}
+
+interface PlayGameArgs {
+  game: PioneersGame;
+  ledger: TradeLedger;
+  seats: DriverSeat[];
+  fuse: FuseProvider;
+  /** Original game fuse in USD (game share only, spike excluded).
+   *  Recorded in checkpoints; on a resume this is the checkpoint's
+   *  original fuse limit, not the remaining headroom. */
+  fuseLimitUsd: number;
+  spikeCost: number;
+  models: string[];
+  modelLabels: string[];
+  resume: boolean;
+  initialFallbacks: FallbackRecord[];
+  initialDiagnostics: AttemptDiagnostic[];
+}
+
+/** Play one game (fresh or resumed) to a winner, the turn fuse, a
+ *  cost-fuse trip, or an abort, with checkpointing on. Shared by the
+ *  fresh-game and resume modes so both save the same record, summary,
+ *  and checkpoints. */
+async function playGame(args: PlayGameArgs): Promise<void> {
+  const started = Date.now();
+  const { game, ledger, seats, fuse, spikeCost } = args;
+  const gameId = game.gameId;
+  const seed = game.seed;
   log({
-    step: 'game-start',
-    gameId: GAME_ID,
-    seed: GAME_SEED,
+    step: args.resume ? 'resume-start' : 'game-start',
+    gameId,
+    seed,
     spikeCostUsd: spikeCost,
-    gameFuseUsd: gameFuse,
-    models: GAME_MODELS,
+    gameFuseUsd: args.fuseLimitUsd,
+    models: args.models,
     sitOutModels: SIT_OUT_MODELS,
   });
-  if (gameFuse <= 0) throw new Error(`No fuse headroom left: spike already cost $${spikeCost}.`);
 
-  const fuse = new FuseProvider(new OpenRouterProvider(), gameFuse);
-  const apiKey = getApiKey();
-  const game = new PioneersGame({ seed: GAME_SEED, gameId: GAME_ID });
-  const ledger = new TradeLedger(GAME_ID);
-  const fallbacks: FallbackRecord[] = [];
-  const diagnostics: AttemptDiagnostic[] = [];
-  const seats: DriverSeat[] = GAME_MODELS.map((model, seatId) => ({
-    seatId,
-    model: GAME_MODEL_LABELS[seatId] as string,
-    agent: new PioneersAgent({
-      seatId,
-      provider: fuse,
-      model,
-      getApiKey: () => apiKey,
-    }),
-  }));
+  const checkpointPath = join(RUNS_DIR, `${gameId}.checkpoint.json`);
+  const checkpointSummaryPath = join(RUNS_DIR, `${gameId}-checkpoint-summary.json`);
+  const holder: { current: GameCheckpoint | null } = { current: null };
+  const writeCheckpoint = (cp: GameCheckpoint): void => {
+    mkdirSync(RUNS_DIR, { recursive: true });
+    writeFileSync(checkpointPath, JSON.stringify(cp, null, 2));
+    writeFileSync(checkpointSummaryPath, JSON.stringify(buildCheckpointSummary(cp), null, 2));
+    log({ step: 'checkpoint', turn: cp.turn, file: checkpointPath });
+  };
 
   let turnLogged = 0;
+  // Seeded from the checkpoint on a resume, so the saved record keeps
+  // the full history; the driver gets the same seeds through
+  // driverOpts and only adds new entries via these events.
+  const fallbacks: FallbackRecord[] = [...args.initialFallbacks];
+  const diagnostics: AttemptDiagnostic[] = [...args.initialDiagnostics];
   const events = {
     onDice: (turn: number) => {
       // Progress line every 10 turns: turn, VP, spend so far.
@@ -384,7 +427,7 @@ async function runLiveGame(): Promise<void> {
     const usage: Record<number, SeatUsage> = {};
     for (const s of seats) usage[s.seatId] = s.agent.usage;
     const record = buildGameRecord(game, ledger, seats, usage, fallbacks, LIVE_COST_NOTE, diagnostics);
-    const recordPath = join(RUNS_DIR, `${GAME_ID}.json`);
+    const recordPath = join(RUNS_DIR, `${gameId}.json`);
     mkdirSync(RUNS_DIR, { recursive: true });
     writeFileSync(recordPath, JSON.stringify(record, null, 2));
     const totalCost = Object.values(usage).reduce((sum, u) => sum + u.costUsd, 0);
@@ -393,8 +436,8 @@ async function runLiveGame(): Promise<void> {
     const totalOut = Object.values(usage).reduce((sum, u) => sum + u.outputTokens, 0);
     const perSeat = Object.entries(usage).map(([seatId, u]) => ({
       seat: Number(seatId),
-      model: GAME_MODELS[Number(seatId)],
-      modelLabel: GAME_MODEL_LABELS[Number(seatId)],
+      model: args.models[Number(seatId)],
+      modelLabel: args.modelLabels[Number(seatId)],
       calls: u.calls,
       inputTokens: u.inputTokens,
       outputTokens: u.outputTokens,
@@ -406,8 +449,8 @@ async function runLiveGame(): Promise<void> {
     const winner = game.getWinner();
     const summary = {
       mode: 'game',
-      gameId: GAME_ID,
-      seed: GAME_SEED,
+      gameId,
+      seed,
       partial,
       error,
       winner,
@@ -416,6 +459,7 @@ async function runLiveGame(): Promise<void> {
       winReason: game.getWinReason(),
       fuse: game.isFuse(),
       turns: game.getTurnNumber(),
+      checkpointTurn: holder.current?.turn ?? null,
       durationMs: Date.now() - started,
       totalCostUsd: totalCost,
       spikeCostUsd: spikeCost,
@@ -424,8 +468,8 @@ async function runLiveGame(): Promise<void> {
       totalInputTokens: totalIn,
       totalOutputTokens: totalOut,
       perSeat,
-      models: GAME_MODELS,
-      modelLabels: GAME_MODEL_LABELS,
+      models: args.models,
+      modelLabels: args.modelLabels,
       sitOutModels: SIT_OUT_MODELS,
       sitOutLabels: SIT_OUT_LABELS,
       messages: ledger.messages.length,
@@ -434,13 +478,39 @@ async function runLiveGame(): Promise<void> {
       fallbacks,
       attemptDiagnostics: diagnostics,
     };
-    writeFileSync(join(RUNS_DIR, `${GAME_ID}-summary.json`), JSON.stringify(summary, null, 2));
+    writeFileSync(join(RUNS_DIR, `${gameId}-summary.json`), JSON.stringify(summary, null, 2));
     log({ step: 'game-summary', ...summary, recordFile: recordPath });
     return summary;
   };
 
+  // Signal handler: save the latest checkpoint synchronously, plus a
+  // partial record and summary marked as signal-ended, then exit
+  // cleanly. The checkpoint is the resume state (last turn boundary);
+  // the record is informational and may be mid-turn.
+  installCheckpointSignalHandlers(() => {
+    if (holder.current) {
+      writeCheckpoint(holder.current);
+      saveRecord(true, `ended on signal; checkpoint at turn ${holder.current.turn}`);
+    } else {
+      log({ step: 'signal-no-checkpoint', note: 'no checkpoint written yet' });
+    }
+  });
+
+  const driverOpts = {
+    costNote: LIVE_COST_NOTE,
+    ledger,
+    checkpointEveryTurns: 10,
+    checkpointHolder: holder,
+    onCheckpoint: writeCheckpoint,
+    fuseLimitUsd: args.fuseLimitUsd,
+    initialFallbacks: args.initialFallbacks,
+    initialDiagnostics: args.initialDiagnostics,
+  };
+
   try {
-    const result = await runGame(game, seats, events, { costNote: LIVE_COST_NOTE, ledger });
+    const result = args.resume
+      ? await runGameFrom(game, seats, events, driverOpts)
+      : await runGame(game, seats, events, driverOpts);
     log({
       step: 'game-complete',
       winner: result.record.winner,
@@ -462,11 +532,96 @@ async function runLiveGame(): Promise<void> {
   }
 }
 
+async function runLiveGame(): Promise<void> {
+  const spikeCost = readSpikeCost();
+  const gameFuse = TOTAL_FUSE_USD - spikeCost;
+  if (gameFuse <= 0) throw new Error(`No fuse headroom left: spike already cost $${spikeCost}.`);
+
+  const fuse = new FuseProvider(new OpenRouterProvider(), gameFuse);
+  const apiKey = getApiKey();
+  const game = new PioneersGame({ seed: GAME_SEED, gameId: GAME_ID });
+  const ledger = new TradeLedger(GAME_ID);
+  const seats: DriverSeat[] = GAME_MODELS.map((model, seatId) => ({
+    seatId,
+    model: GAME_MODEL_LABELS[seatId] as string,
+    agent: new PioneersAgent({
+      seatId,
+      provider: fuse,
+      model,
+      getApiKey: () => apiKey,
+    }),
+  }));
+
+  await playGame({
+    game,
+    ledger,
+    seats,
+    fuse,
+    fuseLimitUsd: gameFuse,
+    spikeCost,
+    models: [...GAME_MODELS],
+    modelLabels: [...GAME_MODEL_LABELS],
+    resume: false,
+    initialFallbacks: [],
+    initialDiagnostics: [],
+  });
+}
+
+async function runResumeGame(checkpointPath: string): Promise<void> {
+  const spikeCost = readSpikeCost();
+  const cp = JSON.parse(readFileSync(checkpointPath, 'utf-8')) as GameCheckpoint;
+  if (cp.kind !== 'pioneers-checkpoint') throw new Error(`${checkpointPath} is not a Pioneers checkpoint.`);
+  const remaining = remainingFuseUsd(cp);
+  log({
+    step: 'resume-checkpoint',
+    gameId: cp.gameId,
+    checkpointTurn: cp.turn,
+    spentUsd: cp.spentUsd,
+    fuseLimitUsd: cp.fuseLimitUsd,
+    remainingFuseUsd: remaining,
+    models: cp.seats.map((s) => s.model),
+  });
+  if (remaining <= 0) throw new Error(`No fuse headroom left: checkpoint already spent $${cp.spentUsd} of $${cp.fuseLimitUsd}.`);
+
+  const fuse = new FuseProvider(new OpenRouterProvider(), remaining);
+  const apiKey = getApiKey();
+  const game = restoreGame(cp);
+  const ledger = restoreLedger(cp);
+  const seats: DriverSeat[] = cp.seats.map((s) => {
+    const agent = new PioneersAgent({
+      seatId: s.seatId,
+      provider: fuse,
+      model: s.model,
+      getApiKey: () => apiKey,
+    });
+    agent.importState(s.agent);
+    return { seatId: s.seatId, model: s.modelLabel, agent };
+  });
+
+  await playGame({
+    game,
+    ledger,
+    seats,
+    fuse,
+    fuseLimitUsd: cp.fuseLimitUsd,
+    spikeCost,
+    models: cp.seats.map((s) => s.model),
+    modelLabels: cp.seats.map((s) => s.modelLabel),
+    resume: true,
+    initialFallbacks: cp.fallbacks,
+    initialDiagnostics: cp.attemptDiagnostics,
+  });
+}
+
 async function main(): Promise<void> {
   const mode = process.argv.find((a) => a.startsWith('--mode='))?.slice('--mode='.length);
   if (mode === 'spike') await runSpike();
   else if (mode === 'game') await runLiveGame();
-  else throw new Error('Usage: live-run.ts --mode=spike | --mode=game');
+  else if (mode === 'resume') {
+    const checkpoint = process.argv.find((a) => a.startsWith('--checkpoint='))?.slice('--checkpoint='.length);
+    if (!checkpoint) throw new Error('Usage: live-run.ts --mode=resume --checkpoint=runs/<id>.checkpoint.json');
+    await runResumeGame(checkpoint);
+  } else throw new Error('Usage: live-run.ts --mode=spike | --mode=game | --mode=resume --checkpoint=runs/<id>.checkpoint.json');
 }
 
 main().catch((err: unknown) => {

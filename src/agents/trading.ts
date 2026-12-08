@@ -72,6 +72,20 @@ export interface TradeLogEntry {
   reason?: string;
 }
 
+/** Serializable TradeLedger state, for checkpointing. See
+ *  TradeLedger.exportState/importState. */
+export interface TradeLedgerState {
+  gameId: string;
+  messages: ChatMessage[];
+  tradeLog: TradeLogEntry[];
+  diagnostics: AttemptDiagnostic[];
+  spend: Record<number, Record<number, number>>;
+  tradeBudgetPerWindow: number;
+  maxRounds: number;
+  maxMessagesPerRound: number;
+  seqCounter: number;
+}
+
 export class TradeLedger {
   readonly gameId: string;
   readonly messages: ChatMessage[] = [];
@@ -89,6 +103,38 @@ export class TradeLedger {
 
   constructor(gameId?: string) {
     this.gameId = gameId ?? `game-${Date.now().toString(36)}`;
+  }
+
+  /** Serializable ledger state for checkpointing. Plain JSON. */
+  exportState(): TradeLedgerState {
+    return JSON.parse(
+      JSON.stringify({
+        gameId: this.gameId,
+        messages: this.messages,
+        tradeLog: this.tradeLog,
+        diagnostics: this.diagnostics,
+        spend: this.spend,
+        tradeBudgetPerWindow: this.tradeBudgetPerWindow,
+        maxRounds: this.maxRounds,
+        maxMessagesPerRound: this.maxMessagesPerRound,
+        seqCounter: this.seqCounter,
+      }),
+    ) as TradeLedgerState;
+  }
+
+  /** Restore ledger state captured by exportState(). Message sequence
+   *  numbers continue from the checkpoint, so no seq is ever reused. */
+  importState(state: TradeLedgerState): void {
+    const copy = JSON.parse(JSON.stringify(state)) as TradeLedgerState;
+    this.messages.splice(0, this.messages.length, ...copy.messages);
+    this.tradeLog.splice(0, this.tradeLog.length, ...copy.tradeLog);
+    this.diagnostics.splice(0, this.diagnostics.length, ...copy.diagnostics);
+    for (const k of Object.keys(this.spend)) delete this.spend[Number(k)];
+    Object.assign(this.spend, copy.spend);
+    this.tradeBudgetPerWindow = copy.tradeBudgetPerWindow;
+    this.maxRounds = copy.maxRounds;
+    this.maxMessagesPerRound = copy.maxMessagesPerRound;
+    this.seqCounter = copy.seqCounter;
   }
 
   recordMessage(m: Omit<ChatMessage, 'seq'>): ChatMessage {

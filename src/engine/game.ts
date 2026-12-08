@@ -29,6 +29,7 @@ import {
   type DevCardType,
   type GameEvent,
   type GameEventType,
+  type GamePhase,
   type GameRecord,
   type Hand,
   type PlayerState,
@@ -36,6 +37,7 @@ import {
   type SeatView,
   type TurnStage,
   type VpTraceEntry,
+  type WinReason,
 } from './types.js';
 
 export const SETUP_ORDER = [0, 1, 2, 2, 1, 0];
@@ -53,6 +55,39 @@ export interface PioneersOptions {
   gameId?: string;
   fixedBoard?: boolean;
   maxTurns?: number;
+}
+
+/** Everything needed to rebuild a mid-game PioneersGame exactly: the
+ *  full engine state plus the RNG stream state. The board is NOT in
+ *  here: it is deterministic from seed plus fixedBoard, so restore
+ *  regenerates it and the test suite verifies the hash matches. The
+ *  dev deck IS in here (its order came from the same stream, but the
+ *  snapshot is the authority, not a re-draw). Plain JSON: no closures,
+ *  no class instances, safe to write to a checkpoint file. */
+export interface GameSnapshot {
+  version: 1;
+  gameId: string;
+  seed: string;
+  fixedBoard: boolean;
+  maxTurns: number;
+  players: PlayerState[];
+  deck: DevCardType[];
+  nextDevCardId: number;
+  robberHexId: number;
+  phase: GamePhase;
+  turnStage: TurnStage | null;
+  currentPlayer: number;
+  turnNumber: number;
+  setupIndex: number;
+  pendingDiscards: number[];
+  longestRoadHolder: number | null;
+  largestArmyHolder: number | null;
+  winner: number | null;
+  winReason: WinReason;
+  fuse: boolean;
+  events: GameEvent[];
+  vpTrace: VpTraceEntry[];
+  rngState: number;
 }
 
 export interface DiceResult {
@@ -74,6 +109,7 @@ export class PioneersGame {
   readonly gameId: string;
   readonly seed: string;
   readonly maxTurns: number;
+  readonly fixedBoard: boolean;
   readonly board: BoardGraph;
 
   private rng: SeededRng;
@@ -99,8 +135,9 @@ export class PioneersGame {
     this.seed = options.seed;
     this.gameId = options.gameId ?? `p-${options.seed}`;
     this.maxTurns = options.maxTurns ?? DEFAULT_MAX_TURNS;
+    this.fixedBoard = options.fixedBoard ?? false;
     this.rng = new SeededRng(options.seed);
-    this.board = generateBoard(this.rng, options.fixedBoard ?? false);
+    this.board = generateBoard(this.rng, this.fixedBoard);
     this.robberHexId = this.board.hexes.find((h) => h.terrain === 'desert')?.id ?? 0;
     this.players = Array.from({ length: SEAT_COUNT }, (_, seat) => ({
       seat,
@@ -702,6 +739,88 @@ export class PioneersGame {
       fuse: this.fuse,
       cost: { callsPerSeat: [0, 0, 0], costUsdPerSeat: [0, 0, 0] },
     };
+  }
+
+  // ----- snapshot / restore (checkpointing) -----
+
+  /** Capture the full engine state as plain JSON. Safe to call at a
+   *  turn boundary (stage 'roll', after endTurn) or at any point: the
+   *  snapshot is exact either way, but the driver only checkpoints at
+   *  boundaries so a resume never lands mid-turn. */
+  snapshot(): GameSnapshot {
+    return {
+      version: 1,
+      gameId: this.gameId,
+      seed: this.seed,
+      fixedBoard: this.fixedBoard,
+      maxTurns: this.maxTurns,
+      players: this.players.map((p) => ({
+        ...p,
+        hand: cloneHand(p.hand),
+        settlements: [...p.settlements],
+        cities: [...p.cities],
+        roads: [...p.roads],
+        devCards: p.devCards.map((c) => ({ ...c })),
+      })),
+      deck: [...this.deck],
+      nextDevCardId: this.nextDevCardId,
+      robberHexId: this.robberHexId,
+      phase: this.phase,
+      turnStage: this.turnStage,
+      currentPlayer: this.currentPlayer,
+      turnNumber: this.turnNumber,
+      setupIndex: this.setupIndex,
+      pendingDiscards: [...this.pendingDiscards],
+      longestRoadHolder: this.longestRoadHolder,
+      largestArmyHolder: this.largestArmyHolder,
+      winner: this.winner,
+      winReason: this.winReason,
+      fuse: this.fuse,
+      events: this.events.map((e) => ({ ...e, detail: { ...e.detail } })),
+      vpTrace: this.vpTrace.map((t) => ({ ...t })),
+      rngState: this.rng.getState(),
+    };
+  }
+
+  /** Rebuild a game from a snapshot. Construction regenerates the
+   *  board from the seed (deterministic, same hash as the original),
+   *  then every field is overwritten from the snapshot, including the
+   *  RNG stream state, so the next dice roll and the next steal draw
+   *  the same values the uninterrupted game would have drawn. */
+  static restore(snapshot: GameSnapshot): PioneersGame {
+    if (snapshot.version !== 1) throw new Error(`Unknown game snapshot version ${snapshot.version}.`);
+    const game = new PioneersGame({
+      seed: snapshot.seed,
+      gameId: snapshot.gameId,
+      fixedBoard: snapshot.fixedBoard,
+      maxTurns: snapshot.maxTurns,
+    });
+    game.players = snapshot.players.map((p) => ({
+      ...p,
+      hand: cloneHand(p.hand),
+      settlements: [...p.settlements],
+      cities: [...p.cities],
+      roads: [...p.roads],
+      devCards: p.devCards.map((c) => ({ ...c })),
+    }));
+    game.deck = [...snapshot.deck];
+    game.nextDevCardId = snapshot.nextDevCardId;
+    game.robberHexId = snapshot.robberHexId;
+    game.phase = snapshot.phase;
+    game.turnStage = snapshot.turnStage;
+    game.currentPlayer = snapshot.currentPlayer;
+    game.turnNumber = snapshot.turnNumber;
+    game.setupIndex = snapshot.setupIndex;
+    game.pendingDiscards = new Set(snapshot.pendingDiscards);
+    game.longestRoadHolder = snapshot.longestRoadHolder;
+    game.largestArmyHolder = snapshot.largestArmyHolder;
+    game.winner = snapshot.winner;
+    game.winReason = snapshot.winReason;
+    game.fuse = snapshot.fuse;
+    game.events = snapshot.events.map((e) => ({ ...e, detail: { ...e.detail } }));
+    game.vpTrace = snapshot.vpTrace.map((t) => ({ ...t }));
+    game.rng.setState(snapshot.rngState);
+    return game;
   }
 
   // ----- internal helpers -----

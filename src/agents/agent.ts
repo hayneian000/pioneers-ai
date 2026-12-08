@@ -67,8 +67,20 @@ export class MissingApiKeyError extends Error {
   }
 }
 
-export interface AgentOptions {
-  seatId: number;
+/** Serializable per-seat agent state for checkpointing: the private
+ *  conversation history (last transcript turns, with tool calls and
+ *  tool results paired), the per-turn sizes that keep the history
+ *  window trimming correct, and the accumulated usage. Plain JSON, so
+ *  a resumed seat sees the same recent context the uninterrupted seat
+ *  would have seen, and its cost and call counts continue from the
+ *  checkpoint instead of restarting at zero. */
+export interface AgentState {
+  history: TranscriptMessage[];
+  turnSizes: number[];
+  totalUsage: SeatUsage;
+}
+
+export interface AgentOptions {  seatId: number;
   provider: ProviderAdapter;
   model: string;
   getApiKey: () => string | null;
@@ -271,6 +283,24 @@ export class PioneersAgent {
   resetHistory(): void {
     this.history = [];
     this.turnSizes = [];
+  }
+
+  /** Capture this seat's history and usage as plain JSON, for a
+   *  checkpoint. Deep-copied: later acts do not mutate the snapshot. */
+  exportState(): AgentState {
+    return JSON.parse(
+      JSON.stringify({ history: this.history, turnSizes: this.turnSizes, totalUsage: this.totalUsage }),
+    ) as AgentState;
+  }
+
+  /** Restore history and usage captured by exportState(). The seat
+   *  continues exactly where the checkpoint left it: same recent
+   *  transcript turns in its prompts, same accumulated cost and calls. */
+  importState(state: AgentState): void {
+    const copy = JSON.parse(JSON.stringify(state)) as AgentState;
+    this.history = copy.history;
+    this.turnSizes = copy.turnSizes;
+    this.totalUsage = copy.totalUsage;
   }
 }
 
