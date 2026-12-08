@@ -108,12 +108,60 @@ describe('OpenRouterProvider', () => {
       choices: [{ message: { content: 'hi', tool_calls: [] }, finish_reason: 'stop' }],
       usage: { prompt_tokens: 10, completion_tokens: 5 },
     });
-    expect(DEFAULT_MAX_TOKENS).toBe(1024);
+    expect(DEFAULT_MAX_TOKENS).toBe(2048);
     const provider = new OpenRouterProvider();
     const req = baseRequest();
     delete req.maxTokens;
     await provider.complete(req);
-    expect(JSON.parse(String(calls[0]?.init.body)).max_tokens).toBe(1024);
+    expect(JSON.parse(String(calls[0]?.init.body)).max_tokens).toBe(2048);
+  });
+
+  it('retries once on a bare fetch failed transport error, then succeeds', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    let attempts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        attempts += 1;
+        if (attempts === 1) throw new TypeError('fetch failed');
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          text: async () => '{}',
+          json: async () => ({
+            choices: [{ message: { content: 'ok', tool_calls: [] }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.00001 },
+          }),
+        } as Response;
+      }),
+    );
+    const provider = new OpenRouterProvider();
+    const resp = await provider.complete(baseRequest());
+    expect(calls).toHaveLength(2);
+    expect(resp.text).toBe('ok');
+  });
+
+  it('gives up after the one transport retry, with exactly two attempts', async () => {
+    let attempts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        attempts += 1;
+        throw new TypeError('fetch failed');
+      }),
+    );
+    const provider = new OpenRouterProvider();
+    await expect(provider.complete(baseRequest())).rejects.toThrow('fetch failed');
+    expect(attempts).toBe(2);
+  });
+
+  it('does not retry a non-200 HTTP error response', async () => {
+    const { calls } = stubFetch({ error: { message: 'insufficient credits', code: 402 } }, false, 402, 'Payment Required');
+    const provider = new OpenRouterProvider();
+    await expect(provider.complete(baseRequest())).rejects.toThrow('OpenRouter API error: 402');
+    expect(calls).toHaveLength(1);
   });
 
   it('converts assistant tool calls and tool results back to wire format', async () => {

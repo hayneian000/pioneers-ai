@@ -64,7 +64,7 @@ describe('full mock game', () => {
       expect(usage.costUsd).toBe(0);
       expect(usage.mock).toBe(true);
     }
-    // No routine call used the 4096 cap: only 1024 and 2048 appear.
+    // No routine call used the 4096 cap: only 2048 appears after the Dec 7, 2026 raise.
     for (let seat = 0; seat < 3; seat++) {
       const budgets = Object.keys((record.usage[seat] as { callsByBudget: Record<string, number> }).callsByBudget);
       expect(budgets).not.toContain('4096');
@@ -135,7 +135,7 @@ describe('fallbacks and diagnostics', () => {
     const silent = result.attemptDiagnostics.filter((d) => d.outcome === 'no_tool_call');
     expect(silent.length).toBeGreaterThan(0);
     for (const d of silent) {
-      expect(d.maxTokens).toBe(1024);
+      expect(d.maxTokens).toBe(2048);
       expect(d.textPreview).toBe('Thinking out loud, no tool call.');
     }
   }, 60000);

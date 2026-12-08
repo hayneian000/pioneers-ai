@@ -20,8 +20,9 @@ LLM calls, no network, no spend.
 
 - Provider interface, mock provider, prompts, tools, trading window
   (max 3 rounds, max 2 messages per seat per round), full-game driver,
-  end-of-game record, per-attempt diagnostics, token budgets (1024
-  routine, 2048 negotiation).
+  end-of-game record, per-attempt diagnostics, token budgets (2048
+  routine and negotiation, routine raised from 1024 Dec 7, 2026,
+  see docs/cap-raise-notes.md).
 - Structured offers only are binding; chat is non-binding talk.
   Dev-card and robber targets are validated before playDevCard, so a
   bad target never consumes the card.
@@ -47,12 +48,18 @@ See docs/phase3-spike-notes.md.
   VP [2, 2, 5]. Combined spike + game $0.18179, under the $2 fuse.
 - Main finding: the 1024 routine cap did not hold, 52 length
   failures at 1024 (Spark worst, 46 total), so the Phase 2 raise-to-
-  2048 trigger is met; the change needs approval before the next
-  batch. Trading worked (11 accepted trades, 110 messages). Cost
-  projects to about $0.45 for a 100-turn game, inside the spec's
-  $0.25 to $0.80 range, but at 8 calls per turn, 3 to 4 times the
-  spec's call-count projection.
-- No GitHub push yet; local only until reviewed.
+  2048 trigger is met. Trading worked (11 accepted trades, 110
+  messages). Cost projects to about $0.45 for a 100-turn game,
+  inside the spec's $0.25 to $0.80 range, but at 8 calls per turn,
+  3 to 4 times the spec's call-count projection.
+- Phase 1, 2, and 3 are pushed to GitHub (commits f9a8f0b, 07d3a60,
+  041a08b, verified live).
+
+Retry game p-20261207-001, Dec 7, 2026 (Ian approved): routine cap
+raised to 2048, one transport retry added to the OpenRouter
+provider, seats rotate to Gemini, Luna, DeepSeek (Spark and Haiku
+sit out). Hard fuse $2 for the retry game alone. See
+docs/cap-raise-notes.md. Result to be recorded here after the run.
 
 ## Run it
 

@@ -49,8 +49,8 @@ import {
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RUNS_DIR = join(ROOT, 'runs');
 const SPIKE_FILE = join(RUNS_DIR, 'spike-summary.json');
-const GAME_ID = 'p-20261206-001';
-const GAME_SEED = '20261206-001';
+const GAME_ID = 'p-20261207-001';
+const GAME_SEED = '20261207-001';
 const TOTAL_FUSE_USD = 2.0;
 const SPIKE_FUSE_USD = 0.5;
 
@@ -60,14 +60,18 @@ const HAIKU = 'anthropic/claude-haiku-5.5';
 const GEMINI = 'google/gemini-3.8-flash';
 const LUNA = 'openai/gpt-5.6-luna';
 
-/** Seat-to-model assignment for the one live game. The three cheapest
- *  models play; Gemini 3.8 Flash and GPT-5.6 Luna sit out (recorded
- *  below). Mock games ran 400 to 770 calls, so the expensive models
- *  would put the $2 fuse at risk before the game finishes. */
-const GAME_MODELS = [DEEPSEEK, SPARK, HAIKU];
-const GAME_MODEL_LABELS = ['DeepSeek V4.1 Flash', 'Muse Spark 1.3 Contributor', 'Claude Haiku 5.5'];
-const SIT_OUT_MODELS = [GEMINI, LUNA];
-const SIT_OUT_LABELS = ['Gemini 3.8 Flash', 'GPT-5.6 Luna'];
+/** Seat-to-model assignment for the retry game p-20261207-001, Dec 7,
+ *  2026. Game 001 played the three cheapest models (DeepSeek, Spark,
+ *  Haiku). This game rotates in Gemini and Luna, who sat out game
+ *  001, with DeepSeek as the third seat; Spark and Haiku sit out.
+ *  Cost risk is real: Gemini is the most expensive model in the
+ *  lineup ($0.83 in / $4.12 out per 1M tokens), so the $2 fuse may
+ *  trip before a winner. That is the fuse doing its job: the game
+ *  saves a partial record and stops. */
+const GAME_MODELS = [GEMINI, LUNA, DEEPSEEK];
+const GAME_MODEL_LABELS = ['Gemini 3.8 Flash', 'GPT-5.6 Luna', 'DeepSeek V4.1 Flash'];
+const SIT_OUT_MODELS = [SPARK, HAIKU];
+const SIT_OUT_LABELS = ['Muse Spark 1.3 Contributor', 'Claude Haiku 5.5'];
 
 function getApiKey(): string {
   const key = process.env.OPENROUTER_API_KEY;
@@ -193,7 +197,8 @@ async function runSpike(): Promise<void> {
   const fuse = new FuseProvider(new OpenRouterProvider(), SPIKE_FUSE_USD);
   const apiKey = getApiKey();
 
-  // Call 1: routine decision (setup placement), capped at 1024.
+  // Call 1: routine decision (setup placement), capped at 2048
+  // (raised Dec 7, 2026).
   const setupGame = new PioneersGame({ seed: 'spike-live' });
   const setupAgent = new PioneersAgent({
     seatId: 0,

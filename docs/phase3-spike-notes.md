@@ -6,6 +6,11 @@ unfinished game on a network error (`fetch failed`), partial record
 saved. No winner. Local only, no GitHub push.
 Hard fuse for spike + game: $2.00. Spent $0.18179 combined, under the fuse.
 
+UPDATE Dec 7, 2026: the routine cap in this run was 1024. Ian
+approved raising it to 2048 and retrying with one live game. See
+docs/cap-raise-notes.md. This note is the historical record of the
+1024-cap run; it is not rewritten.
+
 ## What was wired in
 
 - `src/agents/openrouter.ts` - OpenRouterProvider behind the existing

@@ -7,6 +7,11 @@ review (see AGENTS.md). Public repo: follow the Axis and Allies
 standards in AGENTS.md (no secrets anywhere, scrub provider errors at
 the source, no invented moments, Pioneers name only, no em dashes).
 
+UPDATE Dec 7, 2026: the routine cap in this phase was 1024. Ian
+approved raising it to 2048 after live game p-20261206-001. See
+docs/cap-raise-notes.md. This note is the historical record of the
+1024-cap phase; it is not rewritten.
+
 ## What was built
 
 - `src/agents/types.ts` - provider interface, transcript, tool

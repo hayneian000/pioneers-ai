@@ -8,12 +8,14 @@
 // Token budgets, per the spec and the Werewolf lesson (DeepSeek vote
 // calls in Werewolf game 001 hit the 4096 cap with no tool call):
 // - Routine decision calls (setup, discard, robber, build, dev play):
-//   DECISION_MAX_TOKENS = 1024. A decision needs one tool call of
-//   about 20-50 tokens, so it does not need the 4096 default. A low cap
-//   bounds the waste when a reasoning model burns its budget before
-//   emitting a tool call. The observed successful Werewolf vote used
-//   501 output tokens, so 1024 gives about 2x headroom over a known
-//   success. Never 4096 for a routine call.
+//   DECISION_MAX_TOKENS = 2048. Raised Dec 7, 2026 by Ian's approval
+//   after live game p-20261206-001: 62 finishReason 'length' failures,
+//   52 of them at the old 1024 cap (Spark worst, 46 total), 10 at 2048.
+//   A decision needs one tool call of about 20-50 tokens, so it does
+//   not need the 4096 default. A low cap bounds the waste when a
+//   reasoning model burns its budget before emitting a tool call, but
+//   1024 starved reasoning models too often. Never 4096 for a routine
+//   call.
 // - Negotiation calls (trading window): NEGOTIATION_MAX_TOKENS = 2048.
 //   Talk needs real text, so the cap is looser, but still half the old
 //   waste. The 3-round window cap is the main cost control.
@@ -51,7 +53,7 @@ import {
 export const DEFAULT_HISTORY_WINDOW_TURNS = 4;
 
 /** Output cap for routine single-tool decision acts. See the header. */
-export const DECISION_MAX_TOKENS = 1024;
+export const DECISION_MAX_TOKENS = 2048;
 
 /** Output cap for trading-window negotiation acts. See the header. */
 export const NEGOTIATION_MAX_TOKENS = 2048;
@@ -86,8 +88,9 @@ export interface ActResult {
   /** Provider finish reason for THIS act call, e.g. 'tool_calls', 'stop',
    *  or 'length' when the output cap was hit before a tool call. */
   stopReason: string;
-  /** Output-token cap this call was sent with (1024 routine, 2048
-   *  negotiation). Recorded in diagnostics and in callsByBudget. */
+  /** Output-token cap this call was sent with (2048 routine and
+   *  negotiation, after the Dec 7, 2026 raise). Recorded in diagnostics
+   *  and in callsByBudget. */
   maxTokens: number;
   /** Token usage consumed by THIS act call (the accumulated total is on `usage`). */
   usage: SeatUsage;

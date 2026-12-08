@@ -6,12 +6,14 @@
 // usage { include: true } so OpenRouter returns usage.cost.
 //
 // Pioneers differences from Werewolf:
-// - Token caps come from the request, never overridden: the Phase 2
-//   agent passes 1024 for routine decisions and 2048 for negotiation.
-//   The default here is 1024 (the routine cap), never 4096: a low cap
-//   can starve a reasoning model, but the Werewolf lesson was the
-//   opposite waste (DeepSeek vote calls burning the full 4096 budget
-//   with no tool call), and the agent always sets the cap explicitly.
+// - Token caps come from the request, never overridden: the agent
+//   passes 2048 for routine decisions and 2048 for negotiation (routine
+//   raised from 1024 on Dec 7, 2026, Ian approved, after 62 length
+//   failures in live game p-20261206-001). The default here is 2048
+//   (the routine cap), never 4096: a low cap can starve a reasoning
+//   model, but the Werewolf lesson was the opposite waste (DeepSeek
+//   vote calls burning the full 4096 budget with no tool call), and
+//   the agent always sets the cap explicitly.
 // - Provider errors are scrubbed at the source (scrub.ts) before they
 //   are thrown, so a 402-style error URL carrying a key ID never
 //   reaches a record, a diagnostic, or a log. See AGENTS.md.
@@ -33,9 +35,9 @@ import { scrubText } from './scrub.js';
 export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 
 /** Default output cap when the request sets none. The Pioneers agent
- *  always sets one (1024 routine, 2048 negotiation), so this only
+ *  always sets one (2048 routine and negotiation), so this only
  *  guards direct callers. It is the routine cap, never 4096. */
-export const DEFAULT_MAX_TOKENS = 1024;
+export const DEFAULT_MAX_TOKENS = 2048;
 
 /** The five-model league lineup, OpenRouter ids, with catalog prices
  *  per 1M tokens (input / output) used only as a cost fallback when
@@ -134,6 +136,29 @@ function pricedCost(model: string, inputTokens: number, outputTokens: number): n
   return (inputTokens * price.inPerM + outputTokens * price.outPerM) / 1_000_000;
 }
 
+function isTransportError(err: unknown): boolean {
+  // Bare transport failures from fetch(): the live game
+  // p-20261206-001 aborted on a bare 'fetch failed' with no HTTP
+  // status at all. Only these are retried, once, below. HTTP error
+  // responses (4xx/5xx) are not transport errors and are never retried.
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return (
+    err.name === 'TypeError' ||
+    msg.includes('fetch failed') ||
+    msg.includes('network') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('eai_again') ||
+    msg.includes('socket hang up') ||
+    msg.includes('undici')
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export class OpenRouterProvider implements ProviderAdapter {
   readonly id = 'openrouter' as const;
   readonly label = 'OpenRouter';
@@ -148,22 +173,43 @@ export class OpenRouterProvider implements ProviderAdapter {
       })),
       // Meta endpoints support only "auto"; every other model accepts it too.
       tool_choice: 'auto',
-      // The cap comes from the request (1024 routine, 2048 negotiation).
+      // The cap comes from the request (2048 routine and negotiation).
       // Never overridden to 4096 here.
       max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
       usage: { include: true },
     };
 
-    const res = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${req.apiKey}`,
-        'content-type': 'application/json',
-        'HTTP-Referer': 'https://aiplaysboardgames.com',
-        'X-Title': 'pioneers-ai',
-      },
-      body: JSON.stringify(body),
-    });
+    // One retry on a bare transport error only (Dec 7, 2026): live
+    // game p-20261206-001 aborted at turn 40 on a bare 'fetch failed'
+    // with no HTTP status. A single re-attempt, after a short pause,
+    // would likely have saved that 27-minute game. HTTP error
+    // responses, cost-fuse trips, and engine errors are never retried.
+    let res: Response;
+    try {
+      res = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${req.apiKey}`,
+          'content-type': 'application/json',
+          'HTTP-Referer': 'https://aiplaysboardgames.com',
+          'X-Title': 'pioneers-ai',
+        },
+        body: JSON.stringify(body),
+      });
+    } catch (err) {
+      if (!isTransportError(err)) throw err;
+      await sleep(500);
+      res = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${req.apiKey}`,
+          'content-type': 'application/json',
+          'HTTP-Referer': 'https://aiplaysboardgames.com',
+          'X-Title': 'pioneers-ai',
+        },
+        body: JSON.stringify(body),
+      });
+    }
 
     if (!res.ok) {
       // Scrub at the source: a provider error body can echo a key ID

@@ -166,23 +166,23 @@ describe('mock provider behaviour', () => {
 });
 
 describe('token budgets', () => {
-  it('routine acts use the 1024 cap and negotiation acts use 2048, never 4096', async () => {
+  it('routine acts use the 2048 cap and negotiation acts use 2048, never 4096', async () => {
     const game = setupGame('budget-seed');
     const agent = makeAgent(0);
     const setup = await agent.setupAct(game.seatView(0), [], 1);
     expect(setup.maxTokens).toBe(DECISION_MAX_TOKENS);
-    expect(setup.maxTokens).toBe(1024);
+    expect(setup.maxTokens).toBe(2048);
     const discard = await agent.discardAct(game.seatView(0), 0);
-    expect(discard.maxTokens).toBe(1024);
+    expect(discard.maxTokens).toBe(2048);
     const robber = await agent.robberAct(game.seatView(0), []);
-    expect(robber.maxTokens).toBe(1024);
+    expect(robber.maxTokens).toBe(2048);
     const build = await agent.buildAct(game.seatView(0), {
       builds: [],
       bankTrades: [],
       playableDevCards: [],
       devCardPlayedThisTurn: false,
     });
-    expect(build.maxTokens).toBe(1024);
+    expect(build.maxTokens).toBe(2048);
     const trade = await agent.tradeAct(game.seatView(0), [], {
       round: 1,
       maxRounds: 3,
@@ -198,7 +198,7 @@ describe('token budgets', () => {
     expect(trade.maxTokens).toBe(NEGOTIATION_MAX_TOKENS);
     expect(trade.maxTokens).toBe(2048);
     const budgets = Object.keys(agent.usage.callsByBudget);
-    expect(budgets).toEqual(expect.arrayContaining(['1024', '2048']));
+    expect(budgets).toEqual(expect.arrayContaining(['2048']));
     expect(budgets).not.toContain('4096');
   });
 
@@ -207,7 +207,7 @@ describe('token budgets', () => {
     const game = setupGame('budget-usage-seed');
     await agent.setupAct(game.seatView(1), [], 1);
     await agent.setupAct(game.seatView(1), [], 2);
-    expect(agent.usage.callsByBudget['1024']).toBe(2);
+    expect(agent.usage.callsByBudget['2048']).toBe(2);
     expect(agent.usage.calls).toBe(2);
   });
 });

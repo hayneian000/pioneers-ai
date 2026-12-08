@@ -3,7 +3,7 @@
 // Shape follows the Werewolf agent package (agents/types.ts) where it
 // fits: provider interface, transcript, tool definitions, usage,
 // attempt diagnostics. Pioneers-specific: 3 seats, token budgets split
-// into routine (1024) and negotiation (2048) caps, trade ledger types.
+// into routine (2048) and negotiation (2048) caps, trade ledger types.
 //
 // The mock provider is free and touches no network. The OpenRouter
 // provider is live: it only runs through scripts/run-live.py, which
@@ -197,7 +197,7 @@ export interface AttemptDiagnostic {
   finishReason: string;
   inputTokens: number;
   outputTokens: number;
-  /** Output-token cap the call was sent with (1024 routine, 2048
+  /** Output-token cap the call was sent with (2048 routine and
    *  negotiation). A failure at exactly this output count with
    *  finishReason 'length' means the cap starved the model. */
   maxTokens?: number;
