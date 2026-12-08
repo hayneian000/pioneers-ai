@@ -82,7 +82,15 @@ Checkpointing and resume, Dec 7, 2026. See docs/checkpoint-notes.md.
 Retry game p-20261207-002, Dec 7, 2026 (Ian approved): same lineup
 as the killed retry (Gemini, Luna, DeepSeek; Spark and Haiku sit
 out), new seed, hard fuse $2 for the retry game alone, with
-checkpointing on. Result to be recorded here after the run.
+checkpointing on. Result: CLEAN WIN for DeepSeek V4.1 Flash (seat 2)
+at 10 VP in 80 turns, 71m 47s. Final public VP [5, 6, 10]. Game
+cost $1.58762, combined with spike $1.58901, under the $2 fuse.
+790 calls (Gemini 276, Luna 276, DeepSeek 238); Gemini cost
+$1.21094, 76 percent of spend. 27 accepted trades, 274 messages.
+31 length failures at the 2048 cap, all DeepSeek build calls with
+no tool call, plus 7 rejected attempts (Gemini 4, DeepSeek 3); 5
+build fallbacks, all DeepSeek. Checkpoints written every 10 turns,
+last at turn 80; no kill, no resume needed.
 
 ## Run it
 

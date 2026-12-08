@@ -1,0 +1,22 @@
+{
+  "kind": "pioneers-checkpoint-summary",
+  "gameId": "p-20261207-002",
+  "seed": "p-20261207-002",
+  "savedAt": "2026-12-08T05:56:36.944Z",
+  "turn": 80,
+  "partial": true,
+  "phase": "playing",
+  "publicVp": [
+    5,
+    6,
+    7
+  ],
+  "winner": null,
+  "spentUsd": 1.5806818599999999,
+  "fuseLimitUsd": 1.9986055596,
+  "calls": 784,
+  "messages": 273,
+  "tradeLogEntries": 395,
+  "fallbacks": 5,
+  "attemptDiagnostics": 38
+}
