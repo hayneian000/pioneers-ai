@@ -48,6 +48,7 @@ export const OPENROUTER_MODELS = {
   'deepseek/deepseek-v4.1-flash': { label: 'DeepSeek V4.1 Flash', inPerM: 0.05, outPerM: 0.2 },
   'anthropic/claude-haiku-5.5': { label: 'Claude Haiku 5.5', inPerM: 0.1, outPerM: 0.5 },
   'meta/muse-spark-1.3-contributor': { label: 'Muse Spark 1.3 Contributor', inPerM: 0.1, outPerM: 0.2 },
+  'meta/muse-spark-1.3': { label: 'Muse Spark 1.3', inPerM: 1.25, outPerM: 4.25 },
   'openai/gpt-5.6-luna': { label: 'GPT-5.6 Luna', inPerM: 0.2, outPerM: 1.2 },
   'google/gemini-3.8-flash': { label: 'Gemini 3.8 Flash', inPerM: 0.83, outPerM: 4.12 },
 } as const;

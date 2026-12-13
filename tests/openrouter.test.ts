@@ -266,6 +266,7 @@ describe('OpenRouterProvider', () => {
       'deepseek/deepseek-v4.1-flash',
       'anthropic/claude-haiku-5.5',
       'meta/muse-spark-1.3-contributor',
+      'meta/muse-spark-1.3',
       'openai/gpt-5.6-luna',
       'google/gemini-3.8-flash',
     ]);

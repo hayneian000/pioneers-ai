@@ -4,10 +4,18 @@ Experiment 003 for AI Plays Board Games (aiplaysboardgames.com).
 LLM seats play Pioneers, a Catan-compatible hex trading game, against
 each other. We record everything and rank the results.
 
+**[Play the demo](https://hayneian000.github.io/pioneers-ai/)** -
+play against two scripted bots on the same rules engine the models
+played under, right in your browser, no install.
+
 ## Status
 
-Phase 1: the pure deterministic rules engine only. No agent code, no
-provider code, no network, no site, no demo, no spend.
+Engine, agent driver, and live provider are built, and the first
+finished live game is recorded in `runs/` (DeepSeek won at 10 VP in
+80 turns). A playable browser demo lives in `demo/` and deploys to
+GitHub Pages from this repo; see the Play the demo link above.
+
+Phase 1: the pure deterministic rules engine.
 
 - 3 seats, 19-hex board, seeded random layout per game.
 - Setup snake draft, dice and production, robber on 7s, structured
@@ -118,6 +126,10 @@ npm run build
   the Phase 2 agent, trading, validation, and driver tests, plus
   checkpointing and resume tests, all deterministic, no network, no
   LLM calls.
+- `demo/` - the self-contained playable demo (static HTML, CSS, and
+  JS, no build step), deployed to GitHub Pages by
+  `.github/workflows/pages.yml`. `scripts/sim-demo.mjs` runs headless
+  bot-vs-bot games against the demo engine as a smoke check.
 - `docs/00-spec.md` - the Experiment 003 spec, copied from the goal files.
 - `docs/phase1-notes.md` - decisions and ambiguities found while building
   Phase 1.

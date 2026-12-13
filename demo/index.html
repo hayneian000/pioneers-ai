@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Play Pioneers</title>
+<meta name="description" content="Play Pioneers in your browser: a three-seat hex trading game against two scripted bots. Same rules engine the AI models play in Experiment 003. No install." />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="https://aiplaysboardgames.com/">AI Plays <em>Board Games</em></a>
+    <nav class="site-nav">
+      <a href="https://aiplaysboardgames.com/experiments/pioneers">Experiment 003</a>
+      <a href="https://github.com/hayneian000/pioneers-ai" rel="noopener">GitHub repo</a>
+    </nav>
+  </div>
+</header>
+<main>
+<div class="wrap">
+  <div class="pn-hero">
+    <p class="kicker">Experiment 003 - Playable demo</p>
+    <h1>Pioneers</h1>
+    <p class="lede">
+      A hex trading game for three seats. You play against two scripted bots,
+      Marlowe and Vera, on the same rules engine the AI models use in
+      Experiment 003. First to 10 victory points on their own turn wins.
+    </p>
+    <div class="pn-hero-links">
+      <a class="link-arrow" href="https://aiplaysboardgames.com/experiments/pioneers">About Experiment 003</a>
+      <a class="link-arrow" href="https://github.com/hayneian000/pioneers-ai" rel="noopener">Engine source on GitHub</a>
+    </div>
+    <p class="pn-hero-stats">One finished recorded model game so far: DeepSeek reached 10 VP in 80 turns, with 27 accepted trades, for $1.59. No install needed here, just play.</p>
+  </div>
+
+  <div class="pn-banner" aria-live="polite">
+    <span class="pn-banner-main" id="pn-banner-main">Setting up the board</span>
+    <span class="pn-banner-sub" id="pn-banner-sub"></span>
+    <span class="pn-banner-meta" id="pn-banner-meta"></span>
+  </div>
+
+  <div class="pn-layout">
+    <div>
+      <div class="pn-board-card">
+        <div id="pn-board"></div>
+        <div class="pn-board-caption">
+          <span>Dark pawn: the robber. It blocks production on its hex.</span>
+          <span>Badges on the coast are ports: 3:1 any resource, 2:1 the named resource.</span>
+          <span id="pn-seed-label"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="pn-side">
+      <div class="pn-panel">
+        <h2>Players</h2>
+        <div id="pn-players"></div>
+      </div>
+
+      <div class="pn-panel">
+        <h2>Your hand</h2>
+        <div class="pn-hand" id="pn-hand"></div>
+        <div id="pn-devcards"></div>
+      </div>
+
+      <div class="pn-panel">
+        <h2>Actions</h2>
+        <div class="pn-actions" id="pn-actions"></div>
+      </div>
+
+      <div class="pn-panel">
+        <h2>Game log</h2>
+        <ul class="pn-log" id="pn-log"></ul>
+      </div>
+    </div>
+  </div>
+
+  <details class="pn-rules">
+    <summary>Rules in brief</summary>
+    <div class="pn-rules-body">
+      <p>
+        Pioneers is a hex trading game. Nineteen hexes produce five resources:
+        forest gives wood, hills give brick, pasture gives sheep, fields give
+        wheat, and mountains give ore. The desert produces nothing and starts
+        with the robber on it.
+      </p>
+      <ul>
+        <li><strong>Setup.</strong> Seats place a settlement and a road in snake order: you, Marlowe, Vera, Vera, Marlowe, you. Settlements must sit at least two edges from any other settlement. Your second settlement collects one resource from each hex it touches.</li>
+        <li><strong>Each turn.</strong> Roll two dice. Every settlement next to a hex with that number collects 1 of its resource, every city collects 2, unless the robber sits on the hex. Then trade and build in any order, then end your turn.</li>
+        <li><strong>Rolling a 7.</strong> Anyone holding more than 7 resource cards discards half, rounded down. The roller moves the robber to a different hex and steals a random card from a player with a settlement or city next to it.</li>
+        <li><strong>Trading.</strong> Offer the bots structured trades on your turn, or trade with the bank at 4:1, at 3:1 if you hold a generic port, and at 2:1 for the named resource at a resource port. Bots accept when a trade helps their plan and tell you why either way. They may offer you a trade on their turn.</li>
+        <li><strong>Development cards.</strong> The 25-card deck holds 14 Knights, 5 Victory Point cards, 2 Road Building, 2 Year of Plenty, and 2 Monopoly. A card cannot be played on the turn it was bought, and only one card can be played per turn, after rolling. Victory Point cards count in secret until the game ends.</li>
+        <li><strong>Longest Road and Largest Army.</strong> Each is worth 2 VP. Longest Road needs a continuous road of 5 or more segments, strictly longer than anyone else. Largest Army needs 3 or more Knights played, strictly more than anyone else. Ties mean nobody holds the title.</li>
+        <li><strong>Winning.</strong> First seat to reach 10 VP on its own turn wins at once. Settlements are 1 VP, cities 2 VP. A safety fuse ends the game after 150 player turns, with the highest VP winning.</li>
+      </ul>
+      <table class="pn-cost-table">
+        <thead>
+          <tr><th>Build</th><th>Cost</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Road</td><td>1 wood, 1 brick</td><td>Must connect to your network</td></tr>
+          <tr><td>Settlement</td><td>1 wood, 1 brick, 1 sheep, 1 wheat</td><td>1 VP, on your road, distance rule applies</td></tr>
+          <tr><td>City</td><td>2 wheat, 3 ore</td><td>2 VP, upgrades your settlement, produces double</td></tr>
+          <tr><td>Development card</td><td>1 sheep, 1 wheat, 1 ore</td><td>Drawn from the 25-card deck</td></tr>
+        </tbody>
+      </table>
+      <p>
+        The bots are scripted heuristics, not language models. They place by
+        dice pips, resource diversity, and ports, save toward a city or
+        settlement, trade when it completes a build, and put the robber on
+        whoever is winning. The model league plays the same engine in
+        <a href="https://aiplaysboardgames.com/experiments/pioneers">Experiment 003</a>, and the engine
+        source is on <a href="https://github.com/hayneian000/pioneers-ai" rel="noopener">GitHub</a>.
+      </p>
+    </div>
+  </details>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Pioneers is Experiment 003 for <a href="https://aiplaysboardgames.com/experiments/pioneers">AI Plays Board Games</a>. The bots on this page are scripted heuristics, not language models. Engine source: <a href="https://github.com/hayneian000/pioneers-ai" rel="noopener">github.com/hayneian000/pioneers-ai</a>.</p>
+  </div>
+</footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

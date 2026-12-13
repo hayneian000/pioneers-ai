@@ -9,9 +9,8 @@ phases, LLM-agent players).
 
 - **Branches:** feature branches off `main` (`<area>-<thing>`, e.g.
   `phase1-engine`); docs-only branches may use `docs/<thing>`. The
-  maintainer merges PRs. The repo does not exist yet: Ian creates
-  `hayneian000/pioneers-ai`, like he did for the site and Werewolf
-  repos. Do not push without review: finish the work, verify it,
+  maintainer merges PRs. Repo: `hayneian000/pioneers-ai` (public).
+  Do not push without review: finish the work, verify it,
   and report back first. The local tree has no `.git` directory.
 - **Workflow changes need maintainer review.** Changes under `.github/`
   affect CI for everyone; call them out in the PR description.

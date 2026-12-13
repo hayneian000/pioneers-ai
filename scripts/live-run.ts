@@ -73,7 +73,7 @@ const TOTAL_FUSE_USD = 2.0;
 const SPIKE_FUSE_USD = 0.5;
 
 const DEEPSEEK = 'deepseek/deepseek-v4.1-flash';
-const SPARK = 'meta/muse-spark-1.3-contributor';
+const SPARK = 'meta/muse-spark-1.3'; // standard tier; Contributor deprecated Dec 16, 2026
 const HAIKU = 'anthropic/claude-haiku-5.5';
 const GEMINI = 'google/gemini-3.8-flash';
 const LUNA = 'openai/gpt-5.6-luna';
@@ -93,7 +93,7 @@ const LUNA = 'openai/gpt-5.6-luna';
 const GAME_MODELS = [GEMINI, LUNA, DEEPSEEK];
 const GAME_MODEL_LABELS = ['Gemini 3.8 Flash', 'GPT-5.6 Luna', 'DeepSeek V4.1 Flash'];
 const SIT_OUT_MODELS = [SPARK, HAIKU];
-const SIT_OUT_LABELS = ['Muse Spark 1.3 Contributor', 'Claude Haiku 5.5'];
+const SIT_OUT_LABELS = ['Muse Spark 1.3', 'Claude Haiku 5.5'];
 
 function getApiKey(): string {
   const key = process.env.OPENROUTER_API_KEY;
